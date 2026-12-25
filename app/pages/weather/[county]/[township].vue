@@ -73,17 +73,12 @@ watch([bundle, fetchError, pending], ([nextBundle, nextError, isPending]) => {
   }
 
   if (nextBundle) {
-    // Only persist to localStorage on client; never touch localStorage during SSR.
-    selectCity(nextBundle.city, { persist: import.meta.client })
+    // Viewing a township detail page is temporary navigation — keep the user's
+    // saved home city untouched so clicking Home / Logo returns to it cleanly.
+    selectCity(nextBundle.city, { persist: false })
     applyBundle(nextBundle)
   }
 }, { immediate: true })
-
-onMounted(() => {
-  if (bundle.value) {
-    selectCity(bundle.value.city, { persist: true })
-  }
-})
 </script>
 
 <template>
