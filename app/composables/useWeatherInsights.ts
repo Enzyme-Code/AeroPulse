@@ -1,4 +1,6 @@
-import type { HourlyRow, Pollution, ThirtySixHourBlock, WeeklyRow } from './useLocationWeather'
+import type { HourlyRow, Pollution, ThirtySixHourBlock, WeeklyRow } from '#shared/types/weather'
+import { formatTaipeiWeekday, getTaipeiDateKey, getTaipeiHour } from '#shared/utils/taipeiTime'
+import { weatherIcon } from './useWeatherIcon'
 
 function num(value: string | number | null | undefined): number | null {
   if (value == null || value === '') return null
@@ -50,39 +52,34 @@ export interface WeeklyDay {
 }
 
 // The one-week forecast comes as 12-hour day/night blocks; collapse them into one row per
-// calendar day: widest temp range, the higher of the two PoPs, and the daytime block's icon.
-export function groupWeeklyByDay(rows: WeeklyRow[], limit = 7): WeeklyDay[] {
+// Asia/Taipei calendar day: widest temp range, higher PoP, and the daytime block's icon.
+export function groupWeeklyByDay(rows: WeeklyRow[], limit = 7, nowMs = Date.now()): WeeklyDay[] {
   // The API can still return blocks that already ended; skip those so the list starts today.
-  const now = Date.now()
   const upcoming = rows
-    .filter(r => new Date(r.end_time).getTime() > now)
+    .filter(r => new Date(r.end_time).getTime() > nowMs)
     .sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime())
 
   const byDate = new Map<string, WeeklyRow[]>()
   for (const row of upcoming) {
-    const d = new Date(row.start_time)
-    const key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
+    const key = getTaipeiDateKey(row.start_time)
     const list = byDate.get(key) ?? []
     list.push(row)
     byDate.set(key, list)
   }
 
-  const todayKey = (() => {
-    const d = new Date()
-    return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
-  })()
+  const todayKey = getTaipeiDateKey(nowMs)
 
   return Array.from(byDate.entries()).slice(0, limit).map(([key, dayRows]) => {
-    const first = new Date(dayRows[0].start_time)
+    const first = dayRows[0]!
     const daytime = dayRows.find((r) => {
-      const h = new Date(r.start_time).getHours()
+      const h = getTaipeiHour(r.start_time)
       return h >= 6 && h < 18
-    }) ?? dayRows[0]
+    }) ?? first
 
     return {
       date: key,
-      label: key === todayKey ? '今天' : first.toLocaleDateString('zh-TW', { weekday: 'short' }),
-      icon: weatherIcon(daytime.wx_text, new Date(daytime.start_time)),
+      label: key === todayKey ? '今天' : formatTaipeiWeekday(first.start_time),
+      icon: weatherIcon(daytime.wx_text, daytime.start_time),
       min: minOf(dayRows.map(r => num(r.min_temp))),
       max: maxOf(dayRows.map(r => num(r.max_temp))),
       pop: maxOf(dayRows.map(r => num(r.pop)))
@@ -104,14 +101,18 @@ interface TipInputs {
   weekly: WeeklyRow[]
   uvIndex: number | null
   pollution: Pollution | null
+  nowMs?: number
 }
 
 // Rule-of-thumb suggestions derived from the forecast already on screen — not an
 // official CWA index, so keep the thresholds simple and conservative.
-export function lifestyleTips({ heroHour, heroBlock, upcomingHours, weekly, uvIndex, pollution }: TipInputs): LifestyleTip[] {
+export function lifestyleTips({ heroHour, heroBlock, upcomingHours, weekly, uvIndex, pollution, nowMs = Date.now() }: TipInputs): LifestyleTip[] {
   const apparent = num(heroHour?.apparent_temp) ?? num(heroHour?.temp)
   const next12hPop = maxOf([num(heroBlock?.pop), ...upcomingHours.slice(0, 12).map(h => num(h.pop))])
-  const next48hPop = maxOf(weekly.slice(0, 4).map(r => num(r.pop)))
+  const upcomingWeekly = weekly
+    .filter(r => new Date(r.end_time).getTime() > nowMs)
+    .sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime())
+  const next48hPop = maxOf(upcomingWeekly.slice(0, 4).map(r => num(r.pop)))
   const aqi = pollution?.aqi ?? null
 
   let clothing = '--'

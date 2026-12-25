@@ -1,9 +1,4 @@
-import type { ThirtySixHourBlock } from './useLocationWeather'
-
-interface OverviewPollutionRow {
-  country: string
-  aqi: number | null
-}
+import type { Pollution, ThirtySixHourBlock } from '#shared/types/weather'
 
 export type Region = '北部' | '中部' | '南部' | '東部' | '離島'
 
@@ -19,49 +14,107 @@ const COUNTY_REGION: Record<string, Region> = {
   澎湖縣: '離島', 金門縣: '離島', 連江縣: '離島'
 }
 
+// Deterministic representative township (county seat / core district) used when clicking
+// a county in the overview table, instead of jumping to a random township every time.
+export const COUNTY_DEFAULT_TOWNSHIP: Record<string, string> = {
+  臺北市: '信義區',
+  新北市: '板橋區',
+  基隆市: '仁愛區',
+  桃園市: '桃園區',
+  新竹市: '東區',
+  新竹縣: '竹北市',
+  宜蘭縣: '宜蘭市',
+  苗栗縣: '苗栗市',
+  臺中市: '西屯區',
+  彰化縣: '彰化市',
+  南投縣: '南投市',
+  雲林縣: '斗六市',
+  嘉義市: '東區',
+  嘉義縣: '太保市',
+  臺南市: '安平區',
+  高雄市: '苓雅區',
+  屏東縣: '屏東市',
+  花蓮縣: '花蓮市',
+  臺東縣: '臺東市',
+  澎湖縣: '馬公市',
+  金門縣: '金城鎮',
+  連江縣: '南竿鄉'
+}
+
 export function countyRegion(county: string): Region | null {
   return COUNTY_REGION[county] ?? null
 }
 
 // Every county's current 36-hour block plus its averaged station AQI. Loaded once and
-// cached in useState, since both the home dashboard and /overview render it.
+// cached in useState, since the home dashboard, /overview, and /map all share it.
 export function useCountyOverview() {
+  const nuxtApp = useNuxtApp() as ReturnType<typeof useNuxtApp> & {
+    _overviewPromise?: Promise<void>
+    _overviewRefreshing?: boolean
+  }
+
   const blocks = useState<ThirtySixHourBlock[]>('overview:blocks', () => [])
-  const pollution = useState<OverviewPollutionRow[]>('overview:pollution', () => [])
+  const pollution = useState<Pollution[]>('overview:pollution', () => [])
   const loading = useState('overview:loading', () => true)
+  const error = useState<string | null>('overview:error', () => null)
   const loaded = useState('overview:loaded', () => false)
   const lastUpdated = useState('overview:lastUpdated', () => 0)
-  let refreshing = false
+
+  function applyOverview(blockRows: ThirtySixHourBlock[], pollutionRows: Pollution[]) {
+    blocks.value = blockRows
+    pollution.value = pollutionRows
+    loaded.value = true
+    loading.value = false
+    error.value = null
+    lastUpdated.value = Date.now()
+  }
 
   async function fetchAndApply() {
     const [blockRows, pollutionRows] = await Promise.all([
       $fetch<ThirtySixHourBlock[]>('/api/weather/36hour'),
-      $fetch<OverviewPollutionRow[]>('/api/air/pollution')
+      $fetch<Pollution[]>('/api/air/pollution')
     ])
 
-    blocks.value = blockRows
-    pollution.value = pollutionRows
-    lastUpdated.value = Date.now()
+    applyOverview(blockRows, pollutionRows)
   }
 
   async function ensureLoaded() {
     if (loaded.value) return
-    loaded.value = true
+    if (nuxtApp._overviewPromise) return nuxtApp._overviewPromise
+
     loading.value = true
-    await fetchAndApply()
-    loading.value = false
+    error.value = null
+    nuxtApp._overviewPromise = fetchAndApply()
+      .catch(() => {
+        loaded.value = false
+        error.value = '無法載入全台天氣與空氣品質資料，請稍後再試。'
+      })
+      .finally(() => {
+        loading.value = false
+        nuxtApp._overviewPromise = undefined
+      })
+
+    return nuxtApp._overviewPromise
   }
 
-  // Background refresh: keeps the current rows on screen, and on failure keeps them too.
-  async function refresh() {
-    if (refreshing) return
-    refreshing = true
+  // Background refresh: keeps current rows on screen; when called as manual retry from
+  // an error state, also clears the error and updates loading cleanly.
+  async function refresh({ interactive = false } = {}) {
+    if (nuxtApp._overviewRefreshing) return
+    nuxtApp._overviewRefreshing = true
+    if (interactive) {
+      loading.value = true
+      error.value = null
+    }
     try {
       await fetchAndApply()
     } catch {
-      // Keep the previous rows; the next refresh tick will try again.
+      if (interactive) {
+        error.value = '無法載入全台天氣與空氣品質資料，請稍後再試。'
+      }
     } finally {
-      refreshing = false
+      if (interactive) loading.value = false
+      nuxtApp._overviewRefreshing = false
     }
   }
 
@@ -96,5 +149,5 @@ export function useCountyOverview() {
     }))
   })
 
-  return { rows, loading, lastUpdated, ensureLoaded, refresh }
+  return { blocks, pollution, rows, loading, error, lastUpdated, applyOverview, ensureLoaded, refresh }
 }

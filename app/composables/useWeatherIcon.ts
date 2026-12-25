@@ -1,10 +1,7 @@
-function isNightTime(date: Date): boolean {
-  const hours = date.getHours()
-  return hours >= 18 || hours < 6
-}
+import { isTaipeiDaytime } from '#shared/utils/taipeiTime'
 
-export function weatherIcon(text: string | null, at: Date = new Date()): string {
-  const night = isNightTime(at)
+export function weatherIcon(text: string | null, at: Date | string | number = Date.now()): string {
+  const night = !isTaipeiDaytime(at)
 
   if (!text) return night ? 'partly_cloudy_night' : 'partly_cloudy_day'
   if (text.includes('雷')) return 'thunderstorm'
