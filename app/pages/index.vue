@@ -2,7 +2,7 @@
 import type { Pollution, ThirtySixHourBlock } from '#shared/types/weather'
 
 const config = useRuntimeConfig()
-const { selectedGeocode, ensureCitiesLoaded, restoreLastVisitedCity } = useCitySelection()
+const { selectedGeocode, ensureCitiesLoaded, restoreLastVisitedCity, clearSelection } = useCitySelection()
 const { load } = useLocationWeather()
 const { applyOverview } = useCountyOverview()
 
@@ -44,7 +44,11 @@ const ready = ref(false)
 onMounted(async () => {
   try {
     await ensureCitiesLoaded()
-    if (!selectedGeocode.value) restoreLastVisitedCity()
+    // Restore the user's chosen home city; if none was ever saved, clear any
+    // temporary county detail selection so Home / Logo returns to the landing view.
+    if (!restoreLastVisitedCity()) {
+      clearSelection()
+    }
   } finally {
     ready.value = true
   }

@@ -89,14 +89,25 @@ export function useCitySelection() {
   async function ensureLocationResolved(force = false): Promise<boolean> {
     await ensureCitiesLoaded()
 
-    if (selectedGeocode.value && !force) return true
+    if (force) {
+      hasTriedGeolocation.value = true
+      return await resolveByGps()
+    }
 
-    if (force || !hasTriedGeolocation.value) {
+    if (selectedGeocode.value) return true
+
+    if (!hasTriedGeolocation.value) {
       hasTriedGeolocation.value = true
       if (await resolveByGps()) return true
     }
 
     return applyLastVisitedCity()
+  }
+
+  function clearSelection() {
+    selectedCounty.value = ''
+    selectedTownship.value = ''
+    selectedGeocode.value = ''
   }
 
   function selectCity(city: CityRef, { persist = true } = {}) {
@@ -146,6 +157,7 @@ export function useCitySelection() {
     ensureCitiesLoaded,
     ensureLocationResolved,
     restoreLastVisitedCity: applyLastVisitedCity,
+    clearSelection,
     resolveMyLocation,
     selectCity
   }
