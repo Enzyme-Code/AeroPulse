@@ -4,7 +4,7 @@ import type { Pollution, ThirtySixHourBlock } from '#shared/types/weather'
 const config = useRuntimeConfig()
 const { selectedGeocode, ensureCitiesLoaded, restoreLastVisitedCity, clearSelection } = useCitySelection()
 const { load } = useLocationWeather()
-const { applyOverview } = useCountyOverview()
+const { applyOverview, loading: overviewLoading, error: overviewError } = useCountyOverview()
 
 usePageSeo({
   title: 'AeroPulse | 台灣即時天氣與空氣品質總覽',
@@ -25,7 +25,7 @@ useHead({
 
 // Prefetch nationwide overview during SSR so the initial HTML already has live
 // weather data (both for the empty-location landing view and the dashboard's table).
-const { data: overviewData } = await useAsyncData('county-overview', async () => {
+const { data: overviewData, error: overviewFetchError } = await useAsyncData('county-overview', async () => {
   const [blocks, pollution] = await Promise.all([
     $fetch<ThirtySixHourBlock[]>('/api/weather/36hour'),
     $fetch<Pollution[]>('/api/air/pollution')
@@ -35,6 +35,9 @@ const { data: overviewData } = await useAsyncData('county-overview', async () =>
 
 if (overviewData.value) {
   applyOverview(overviewData.value.blocks, overviewData.value.pollution)
+} else if (overviewFetchError.value) {
+  overviewError.value = '無法載入全台天氣與空氣品質資料，請稍後再試。'
+  overviewLoading.value = false
 }
 
 // The dashboard shows the last location the user viewed (or picked here) — never an

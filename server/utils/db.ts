@@ -1,4 +1,5 @@
 import { Pool, types } from 'pg'
+import type { PoolConfig } from 'pg'
 
 let pool: Pool | undefined
 
@@ -10,18 +11,57 @@ let pool: Pool | undefined
 // 8 hours. Parse the raw string ourselves, anchored explicitly to +08:00.
 types.setTypeParser(1114, (value: string) => new Date(`${value.replace(' ', 'T')}+08:00`))
 
+export function buildPoolConfig(rawUrl: string, sslFlag: string, poolMax: string): PoolConfig {
+  let connectionString = rawUrl.trim()
+  const forceInsecureSsl = sslFlag.trim().toLowerCase() === 'true'
+  let hasSslModeParam = false
+
+  if (connectionString) {
+    try {
+      const parsed = new URL(connectionString)
+      hasSslModeParam = parsed.searchParams.has('sslmode')
+      // In pg@8.20+, sslmode=require in connectionString overrides Pool's ssl option
+      // and forces verify-full (rejectUnauthorized: true). When NUXT_POSTGRES_SSL=true,
+      // strip sslmode from the URL so { rejectUnauthorized: false } actually takes effect.
+      if (forceInsecureSsl && hasSslModeParam) {
+        parsed.searchParams.delete('sslmode')
+        parsed.searchParams.delete('uselibpqcompat')
+        connectionString = parsed.toString()
+      }
+    } catch {
+      hasSslModeParam = /[?&]sslmode=/i.test(connectionString)
+    }
+  }
+
+  const config: PoolConfig = {
+    connectionString,
+    max: Number(poolMax) || 10,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
+    // Client-side query timeout instead of startup `statement_timeout`, which is
+    // rejected by PgBouncer / Neon pooled / Supabase Transaction Pooler (Supavisor).
+    query_timeout: 15_000
+  }
+
+  if (forceInsecureSsl) {
+    config.ssl = { rejectUnauthorized: false }
+  } else if (!hasSslModeParam) {
+    config.ssl = false
+  }
+
+  return config
+}
+
 export function useDb() {
   if (!pool) {
     const config = useRuntimeConfig()
-
-    pool = new Pool({
-      connectionString: config.postgres.url,
-      ssl: config.postgres.ssl === 'true' ? { rejectUnauthorized: false } : false,
-      max: Number(config.postgres.poolMax) || 10,
-      idleTimeoutMillis: 30_000,
-      connectionTimeoutMillis: 10_000,
-      statement_timeout: 15_000
-    })
+    pool = new Pool(
+      buildPoolConfig(
+        String(config.postgres.url ?? ''),
+        String(config.postgres.ssl ?? 'false'),
+        String(config.postgres.poolMax ?? '10')
+      )
+    )
 
     // Prevent idle PostgreSQL client errors from crashing the Node process.
     pool.on('error', (error) => {
