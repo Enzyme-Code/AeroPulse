@@ -103,10 +103,18 @@ const footerLocationLabel = computed(() => {
           </div>
         </div>
         <div class="flex items-center justify-between gap-space-md text-label-md text-outline">
-          <span class="flex items-center gap-1">
-            <span class="material-symbols-outlined text-[14px]">location_on</span>
-            {{ footerLocationLabel }}
-          </span>
+          <ClientOnly>
+            <span class="flex items-center gap-1">
+              <span class="material-symbols-outlined text-[14px]">location_on</span>
+              {{ footerLocationLabel }}
+            </span>
+            <template #fallback>
+              <span class="flex items-center gap-1">
+                <span class="material-symbols-outlined text-[14px]">location_on</span>
+                尚未定位
+              </span>
+            </template>
+          </ClientOnly>
           <span>© {{ copyrightYear }} AeroPulse</span>
           <ClientOnly>
             <FooterClock />
