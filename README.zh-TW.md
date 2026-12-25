@@ -21,7 +21,7 @@ AeroPulse 是一個以 Nuxt 4 打造的台灣天氣與空氣品質儀表板，�
 ## 前置需求
 
 - Node.js
-- 已建置好 `weather.*`、`air.*`、`info.*`、`ticker.*` schema 的 PostgreSQL 資料庫
+- 已建置好 `weather.*` 與 `air.*` schema 的 PostgreSQL 資料庫
 
 ## 安裝
 

@@ -22,6 +22,10 @@ const no2Gauge = computed(() => pollutantGauge('no2_1h', pollution.value?.no2))
 
 const weeklyDescOpen = ref(false)
 const pollutantDescOpen = ref(false)
+
+function formatMetric(value: number | string | null | undefined): string {
+  return value != null && value !== '' ? String(value) : '--'
+}
 </script>
 
 <template>
@@ -153,7 +157,7 @@ const pollutantDescOpen = ref(false)
         <MetricCard
           icon="blur_on"
           label="PM10"
-          :value="pollution?.pm10 != null ? String(pollution.pm10) : '--'"
+          :value="formatMetric(pollution?.pm10)"
           unit="μg/m³"
           :caption="pm10Gauge?.caption"
           :progress="pm10Gauge?.progress"
@@ -164,7 +168,7 @@ const pollutantDescOpen = ref(false)
         <MetricCard
           icon="grain"
           label="PM2.5"
-          :value="pollution?.pm2_5 ?? '--'"
+          :value="formatMetric(pollution?.pm2_5)"
           unit="μg/m³"
           :caption="pm25Gauge?.caption"
           :progress="pm25Gauge?.progress"
@@ -175,14 +179,14 @@ const pollutantDescOpen = ref(false)
         <MetricCard
           icon="blur_on"
           label="PM10 平均"
-          :value="pollution?.pm10_avg ?? '--'"
+          :value="formatMetric(pollution?.pm10_avg)"
           unit="μg/m³"
           info="測站另一組移動平均濃度,用於比對趨勢,非AQI計算採用的24小時值。"
         />
         <MetricCard
           icon="grain"
           label="PM2.5 平均"
-          :value="pollution?.pm2_5_avg ?? '--'"
+          :value="formatMetric(pollution?.pm2_5_avg)"
           unit="μg/m³"
           info="測站另一組移動平均濃度,用於比對趨勢,非AQI計算採用的24小時值。"
         />
@@ -190,7 +194,7 @@ const pollutantDescOpen = ref(false)
           icon="wb_sunny"
           label="臭氧 O3"
           mobile-label="臭氧"
-          :value="pollution?.o3 ?? '--'"
+          :value="formatMetric(pollution?.o3)"
           unit="ppb"
           info="臭氧當前濃度(非用於AQI計算的8小時平均值)。高濃度易在夏季晴朗午後出現,刺激眼睛與呼吸道。"
         />
@@ -198,7 +202,7 @@ const pollutantDescOpen = ref(false)
           icon="wb_sunny"
           label="臭氧 8小時平均"
           mobile-label="臭氧平均"
-          :value="pollution?.o3_8hr ?? '--'"
+          :value="formatMetric(pollution?.o3_8hr)"
           unit="ppb"
           :caption="o3Gauge?.caption"
           :progress="o3Gauge?.progress"
@@ -210,7 +214,7 @@ const pollutantDescOpen = ref(false)
           icon="local_fire_department"
           label="一氧化碳 CO"
           mobile-label="一氧化碳"
-          :value="pollution?.co ?? '--'"
+          :value="formatMetric(pollution?.co)"
           unit="ppm"
           info="一氧化碳當前濃度(非用於AQI計算的8小時平均值),主要來自燃燒與交通排放。"
         />
@@ -218,7 +222,7 @@ const pollutantDescOpen = ref(false)
           icon="local_fire_department"
           label="一氧化碳 8小時平均"
           mobile-label="一氧化碳平均"
-          :value="pollution?.co_8hr ?? '--'"
+          :value="formatMetric(pollution?.co_8hr)"
           unit="ppm"
           :caption="coGauge?.caption"
           :progress="coGauge?.progress"
@@ -230,7 +234,7 @@ const pollutantDescOpen = ref(false)
           icon="science"
           label="二氧化硫 SO2"
           mobile-label="二氧化硫"
-          :value="pollution?.so2 ?? '--'"
+          :value="formatMetric(pollution?.so2)"
           unit="ppb"
           :caption="so2Gauge?.caption"
           :progress="so2Gauge?.progress"
@@ -242,7 +246,7 @@ const pollutantDescOpen = ref(false)
           icon="science"
           label="SO2 平均"
           mobile-label="二氧化硫平均"
-          :value="pollution?.so2_avg ?? '--'"
+          :value="formatMetric(pollution?.so2_avg)"
           unit="ppb"
           info="測站另一組移動平均濃度,用於比對趨勢,非AQI計算採用的1小時值。"
         />
@@ -250,7 +254,7 @@ const pollutantDescOpen = ref(false)
           icon="science"
           label="二氧化氮 NO2"
           mobile-label="二氧化氮"
-          :value="pollution?.no2 ?? '--'"
+          :value="formatMetric(pollution?.no2)"
           unit="ppb"
           :caption="no2Gauge?.caption"
           :progress="no2Gauge?.progress"
@@ -262,7 +266,7 @@ const pollutantDescOpen = ref(false)
           icon="science"
           label="一氧化氮 NO"
           mobile-label="一氧化氮"
-          :value="pollution?.no ?? '--'"
+          :value="formatMetric(pollution?.no)"
           unit="ppb"
           info="氮氧化物的一種,非AQI計算項目,常作為交通污染來源的參考指標。"
         />
@@ -270,21 +274,21 @@ const pollutantDescOpen = ref(false)
           icon="science"
           label="氮氧化物 NOx"
           mobile-label="氮氧化物"
-          :value="pollution?.nox ?? '--'"
+          :value="formatMetric(pollution?.nox)"
           unit="ppb"
           info="NO 與 NO2 的總和,非AQI計算項目,常作為交通污染來源的參考指標。"
         />
         <MetricCard
           icon="air"
           label="測站風速"
-          :value="pollution?.wind_speed ?? '--'"
+          :value="formatMetric(pollution?.wind_speed)"
           unit="m/s"
           info="測站當地風速,風速越大越有助於污染物擴散、降低濃度。"
         />
         <MetricCard
           icon="explore"
           label="測站風向"
-          :value="pollution?.wind_direc ?? '--'"
+          :value="formatMetric(pollution?.wind_direc)"
           unit="°"
           info="測站當地風向(氣象角度,0°/360°為北風、90°為東風)。"
         />

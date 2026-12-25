@@ -5,14 +5,14 @@ export async function queryCities(county?: string): Promise<City[]> {
   const result = county
     ? await db.query<City>(
         `SELECT id, geocode, county_name, township_name, longitude, latitude
-         FROM info.weather_location_info
+         FROM weather.locations
          WHERE county_name = $1
          ORDER BY township_name`,
         [county]
       )
     : await db.query<City>(
         `SELECT id, geocode, county_name, township_name, longitude, latitude
-         FROM info.weather_location_info
+         FROM weather.locations
          ORDER BY county_name, township_name`
       )
   return result.rows
@@ -22,7 +22,7 @@ export async function queryCityByGeocode(geocode: string): Promise<City | null> 
   const db = useDb()
   const result = await db.query<City>(
     `SELECT id, geocode, county_name, township_name, longitude, latitude
-     FROM info.weather_location_info
+     FROM weather.locations
      WHERE geocode = $1`,
     [geocode]
   )
@@ -42,12 +42,8 @@ export async function query36HourForecast(county?: string): Promise<ThirtySixHou
            f.min_temp,
            f.max_temp,
            f.ci_text,
-           f.weather_description,
-           t.ticker_code,
-           t.zh_name AS source_zh_name,
-           t.en_name AS source_en_name
+           f.weather_description
          FROM weather.forecast_36hour f
-         JOIN ticker.ticker_info t ON t.id = f.ticker_id
          WHERE f.county_name = $1
          ORDER BY f.start_time`,
         [county]
@@ -62,12 +58,8 @@ export async function query36HourForecast(county?: string): Promise<ThirtySixHou
            f.min_temp,
            f.max_temp,
            f.ci_text,
-           f.weather_description,
-           t.ticker_code,
-           t.zh_name AS source_zh_name,
-           t.en_name AS source_en_name
+           f.weather_description
          FROM weather.forecast_36hour f
-         JOIN ticker.ticker_info t ON t.id = f.ticker_id
          ORDER BY f.county_name, f.start_time`
       )
   return result.rows
@@ -92,7 +84,7 @@ export async function queryThreeDayForecast(geocode: string): Promise<HourlyRow[
        MAX(f.element_value) FILTER (WHERE f.element_name = '風速') AS wind_speed,
        MAX(f.element_value) FILTER (WHERE f.element_name = '天氣預報綜合描述') AS weather_description
      FROM weather.forecast_three_days f
-     JOIN info.weather_location_info l ON l.id = f.location_info_id
+     JOIN weather.locations l ON l.id = f.location_id
      WHERE l.geocode = $1
      GROUP BY l.geocode, l.county_name, l.township_name, f.data_time
      ORDER BY f.data_time`,
@@ -126,7 +118,7 @@ export async function queryOneWeekForecast(geocode: string): Promise<WeeklyRow[]
        MAX(f.element_value) FILTER (WHERE f.element_name = '紫外線指數') AS uv_index,
        MAX(f.element_value) FILTER (WHERE f.element_name = '天氣預報綜合描述') AS weather_description
      FROM weather.forecast_one_week f
-     JOIN info.weather_location_info l ON l.id = f.location_info_id
+     JOIN weather.locations l ON l.id = f.location_id
      WHERE l.geocode = $1
      GROUP BY l.geocode, l.county_name, l.township_name, f.start_time, f.end_time
      ORDER BY f.start_time`,
@@ -135,31 +127,32 @@ export async function queryOneWeekForecast(geocode: string): Promise<WeeklyRow[]
   return result.rows
 }
 
-export async function queryAirStations(country?: string): Promise<Station[]> {
+export async function queryAirStations(county?: string): Promise<Station[]> {
   const db = useDb()
-  const result = country
+  const result = county
     ? await db.query<Station>(
-        `SELECT siteid, country, sitename, longitude, latitude
-         FROM info.air_pollution_location
-         WHERE country = $1
+        `SELECT site_id AS siteid, county AS country, sitename, longitude, latitude
+         FROM air.stations
+         WHERE is_active = TRUE AND county = $1
          ORDER BY sitename`,
-        [country]
+        [county]
       )
     : await db.query<Station>(
-        `SELECT siteid, country, sitename, longitude, latitude
-         FROM info.air_pollution_location
-         ORDER BY country, sitename`
+        `SELECT site_id AS siteid, county AS country, sitename, longitude, latitude
+         FROM air.stations
+         WHERE is_active = TRUE
+         ORDER BY county, sitename`
       )
   return result.rows
 }
 
 export async function queryAirPollution(siteId?: number): Promise<Pollution[]> {
   const db = useDb()
-  const baseSelect = `SELECT DISTINCT ON (loc.siteid)
-         loc.siteid,
+  const baseSelect = `SELECT DISTINCT ON (loc.site_id)
+         loc.site_id AS siteid,
          loc.sitename,
-         loc.country,
-         a.publishtime,
+         loc.county AS country,
+         a.publish_time AS publishtime,
          a.aqi,
          a.status,
          a.pollutant,
@@ -177,24 +170,21 @@ export async function queryAirPollution(siteId?: number): Promise<Pollution[]> {
          a.wind_direc,
          a.pm2_5_avg,
          a.pm10_avg,
-         a.so2_avg,
-         t.ticker_code,
-         t.zh_name AS source_zh_name,
-         t.en_name AS source_en_name
-       FROM air.general_air_pollution a
-       JOIN ticker.ticker_info t ON t.id = a.ticker_id
-       JOIN info.air_pollution_location loc ON loc.siteid = a.site_id`
+         a.so2_avg
+       FROM air.observations a
+       JOIN air.stations loc ON loc.site_id = a.site_id`
 
   const result = siteId !== undefined
     ? await db.query<Pollution>(
         `${baseSelect}
          WHERE a.site_id = $1
-         ORDER BY loc.siteid, a.publishtime DESC`,
+         ORDER BY loc.site_id, a.publish_time DESC`,
         [siteId]
       )
     : await db.query<Pollution>(
         `${baseSelect}
-         ORDER BY loc.siteid, a.publishtime DESC`
+         WHERE loc.is_active = TRUE
+         ORDER BY loc.site_id, a.publish_time DESC`
       )
   return result.rows
 }
