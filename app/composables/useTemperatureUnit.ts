@@ -9,14 +9,23 @@ export function useTemperatureUnit() {
   const loaded = useState('temperatureUnitLoaded', () => false)
 
   function load() {
-    if (loaded.value) return
+    if (!import.meta.client || loaded.value) return
     loaded.value = true
-    if (localStorage.getItem(STORAGE_KEY) === 'F') unit.value = 'F'
+    try {
+      if (localStorage.getItem(STORAGE_KEY) === 'F') unit.value = 'F'
+    } catch {
+      // Ignore storage errors.
+    }
   }
 
   function setUnit(value: TemperatureUnit) {
     unit.value = value
-    localStorage.setItem(STORAGE_KEY, value)
+    if (!import.meta.client) return
+    try {
+      localStorage.setItem(STORAGE_KEY, value)
+    } catch {
+      // Ignore storage errors.
+    }
   }
 
   // Number only (no unit suffix), rounded to whole degrees for °F since the converted

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { HourlyRow } from '~/composables/useLocationWeather'
+import type { HourlyRow } from '#shared/types/weather'
 
 const props = defineProps<{ hours: HourlyRow[] }>()
 
@@ -7,8 +7,7 @@ const { formatTemp } = useTemperatureUnit()
 
 function formatHour(iso: string, index: number): string {
   if (index === 0) return '現在'
-  const date = new Date(iso)
-  const hours = date.getHours()
+  const hours = getTaipeiHour(iso)
   const period = hours < 12 ? 'AM' : 'PM'
   const display = hours % 12 === 0 ? 12 : hours % 12
   return `${display} ${period}`
@@ -45,9 +44,9 @@ watch(() => props.hours, () => nextTick(updateScrollState))
     <div class="flex items-center justify-between gap-space-sm">
       <div class="flex items-center gap-space-xs">
         <span class="material-symbols-outlined text-primary text-[20px]">schedule</span>
-        <h3 class="font-headline-sm text-headline-sm text-on-surface">今日預報 (24小時趨勢)</h3>
+        <h3 class="text-headline-sm text-on-surface">今日預報 (24小時趨勢)</h3>
       </div>
-      <div class="hidden sm:flex items-center gap-space-xs text-on-surface-variant font-label-md text-label-md">
+      <div class="hidden sm:flex items-center gap-space-xs text-on-surface-variant text-label-md">
         <span class="inline-block w-2.5 h-2.5 rounded-full bg-secondary" />
         <span>氣溫變化與降雨機率預估</span>
       </div>
@@ -77,7 +76,7 @@ watch(() => props.hours, () => nextTick(updateScrollState))
             : 'bg-surface-container-low hover:bg-surface-container-high transition-transform hover:-translate-y-0.5'"
         >
           <span
-            class="font-label-md text-label-md"
+            class="text-label-md"
             :class="index === 0 ? 'font-semibold text-primary' : 'text-on-surface-variant'"
           >
             {{ formatHour(hour.data_time, index) }}
@@ -86,9 +85,9 @@ watch(() => props.hours, () => nextTick(updateScrollState))
             class="material-symbols-outlined text-[24px]"
             :class="index === 0 ? 'text-primary' : 'text-secondary'"
           >
-            {{ weatherIcon(hour.wx_text, new Date(hour.data_time)) }}
+            {{ weatherIcon(hour.wx_text, hour.data_time) }}
           </span>
-          <span class="font-title-sm text-title-sm" :class="index === 0 ? 'font-bold' : 'text-on-surface font-semibold'">
+          <span class="text-title-sm" :class="index === 0 ? 'font-bold' : 'text-on-surface font-semibold'">
             {{ formatTemp(hour.temp) }}
           </span>
           <div

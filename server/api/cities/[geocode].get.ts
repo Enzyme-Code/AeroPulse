@@ -1,30 +1,33 @@
-export default defineEventHandler(async (event) => {
-  const geocode = getRouterParam(event, 'geocode')
+export default defineCachedEventHandler(async (event) => {
+  const geocode = normalizeQueryString(getRouterParam(event, 'geocode'))
+  if (!geocode) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Missing geocode'
+    })
+  }
 
   try {
-    const db = useDb()
-
-    const result = await db.query(
-      `SELECT id, geocode, county_name, township_name, longitude, latitude
-       FROM info.weather_location_info
-       WHERE geocode = $1`,
-      [geocode]
-    )
-
-    if (result.rows.length === 0) {
+    const city = await queryCityByGeocode(geocode)
+    if (!city) {
       throw createError({
         statusCode: 404,
         statusMessage: 'City not found'
       })
     }
 
-    return result.rows[0]
+    return city
   } catch (error) {
     if (error && typeof error === 'object' && 'statusCode' in error) throw error
 
+    console.error('[api/cities/:geocode] Failed to fetch city:', error)
     throw createError({
       statusCode: 500,
       statusMessage: 'Failed to fetch city'
     })
   }
+}, {
+  maxAge: 3600,
+  swr: true,
+  getKey: event => `city:${normalizeQueryString(getRouterParam(event, 'geocode')) ?? ''}`
 })

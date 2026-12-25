@@ -1,15 +1,15 @@
 <script setup lang="ts">
+import type { LocationWeatherBundle } from '#shared/types/weather'
+
 const route = useRoute()
-const router = useRouter()
 const config = useRuntimeConfig()
 
-const { cities, ensureCitiesLoaded, selectCity } = useCitySelection()
-const { load } = useLocationWeather()
+const { ensureCitiesLoaded, selectCity } = useCitySelection()
+const { applyBundle, loading: weatherLoading, error: weatherError } = useLocationWeather()
 
 // Derived straight from the route (available synchronously, even during SSR before
-// ensureCitiesLoaded()/selectCity() resolve) rather than from selectedCounty/
-// selectedTownship, which start out empty until that async lookup finishes — using
-// them here would make every one of the 368 location pages briefly render the same title.
+// ensureCitiesLoaded()/selectCity() resolve) so every one of the 368 location pages
+// always renders its own unique <title>, description and canonical URL.
 const routeCounty = computed(() => String(route.params.county ?? ''))
 const routeTownship = computed(() => String(route.params.township ?? ''))
 
@@ -24,8 +24,6 @@ useHead({
     innerHTML: () => JSON.stringify({
       '@context': 'https://schema.org',
       '@type': 'BreadcrumbList',
-      // No standalone page exists per county, so this is a flat 首頁 -> 縣市+鄉鎮 trail
-      // rather than a three-level one.
       itemListElement: [
         { '@type': 'ListItem', position: 1, name: '首頁', item: config.public.siteUrl },
         { '@type': 'ListItem', position: 2, name: `${routeCounty.value} ${routeTownship.value}`, item: `${config.public.siteUrl}/weather/${encodeURIComponent(routeCounty.value)}/${encodeURIComponent(routeTownship.value)}` }
@@ -34,21 +32,58 @@ useHead({
   }]
 })
 
-async function syncFromRoute() {
-  await ensureCitiesLoaded()
+const asyncKey = computed(() => `weather-detail:${routeCounty.value}:${routeTownship.value}`)
 
-  const match = cities.value.find(c => c.county_name === routeCounty.value && c.township_name === routeTownship.value)
+const { data: bundle, error: fetchError, pending } = await useAsyncData<LocationWeatherBundle | null>(
+  asyncKey,
+  async () => {
+    const allCities = await ensureCitiesLoaded()
+    const match = allCities.find(
+      c => c.county_name === routeCounty.value && c.township_name === routeTownship.value
+    )
+    if (!match) return null
 
-  if (!match) {
-    router.replace('/')
+    return await $fetch<LocationWeatherBundle>('/api/weather/location', {
+      query: { geocode: match.geocode }
+    })
+  },
+  { watch: [routeCounty, routeTownship] }
+)
+
+if (!fetchError.value && bundle.value === null) {
+  await navigateTo('/', { replace: true })
+}
+
+watch([bundle, fetchError, pending], ([nextBundle, nextError, isPending]) => {
+  if (isPending) {
+    weatherLoading.value = true
+    weatherError.value = null
     return
   }
 
-  selectCity(match)
-  await load()
-}
+  if (nextError) {
+    weatherError.value = '無法載入天氣與空氣品質資料，請稍後再試。'
+    weatherLoading.value = false
+    return
+  }
 
-watch(() => [route.params.county, route.params.township], syncFromRoute, { immediate: true })
+  if (nextBundle === null) {
+    navigateTo('/', { replace: true })
+    return
+  }
+
+  if (nextBundle) {
+    // Only persist to localStorage on client; never touch localStorage during SSR.
+    selectCity(nextBundle.city, { persist: import.meta.client })
+    applyBundle(nextBundle)
+  }
+}, { immediate: true })
+
+onMounted(() => {
+  if (bundle.value) {
+    selectCity(bundle.value.city, { persist: true })
+  }
+})
 </script>
 
 <template>

@@ -13,35 +13,47 @@ const STATIC_URLS: StaticUrl[] = [
   // page shouldn't be advertised in the sitemap.
 ]
 
-export default defineEventHandler(async (event) => {
+export default defineCachedEventHandler(async (event) => {
   const { public: { siteUrl } } = useRuntimeConfig()
   const baseUrl = siteUrl.replace(/\/$/, '')
 
-  const db = useDb()
-  const result = await db.query(
-    `SELECT DISTINCT county_name, township_name
-     FROM info.weather_location_info
-     ORDER BY county_name, township_name`
-  )
+  try {
+    const db = useDb()
+    const result = await db.query(
+      `SELECT DISTINCT county_name, township_name
+       FROM info.weather_location_info
+       ORDER BY county_name, township_name`
+    )
 
-  const weatherUrls: StaticUrl[] = result.rows.map(row => ({
-    loc: `/weather/${encodeURIComponent(row.county_name)}/${encodeURIComponent(row.township_name)}`,
-    changefreq: 'daily',
-    priority: '0.7'
-  }))
+    const weatherUrls: StaticUrl[] = result.rows.map(row => ({
+      loc: `/weather/${encodeURIComponent(row.county_name)}/${encodeURIComponent(row.township_name)}`,
+      changefreq: 'daily',
+      priority: '0.7'
+    }))
 
-  const urls = [...STATIC_URLS, ...weatherUrls]
+    const urls = [...STATIC_URLS, ...weatherUrls]
 
-  const body = `<?xml version="1.0" encoding="UTF-8"?>
+    const body = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map(u => `  <url>
-    <loc>${baseUrl}${u.loc}</loc>
+    <loc>${escapeXml(`${baseUrl}${u.loc}`)}</loc>
     <changefreq>${u.changefreq}</changefreq>
     <priority>${u.priority}</priority>
   </url>`).join('\n')}
 </urlset>
 `
 
-  setHeader(event, 'Content-Type', 'application/xml; charset=UTF-8')
-  return body
+    setHeader(event, 'Content-Type', 'application/xml; charset=UTF-8')
+    return body
+  } catch (error) {
+    console.error('[routes/sitemap.xml] Failed to generate sitemap:', error)
+    throw createError({
+      statusCode: 500,
+      statusMessage: 'Failed to generate sitemap'
+    })
+  }
+}, {
+  maxAge: 3600,
+  swr: true,
+  getKey: () => 'sitemap-xml'
 })

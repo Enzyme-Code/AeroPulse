@@ -2,7 +2,7 @@
 // Weekly detail + air-quality detail for the location useLocationWeather() last loaded.
 // Rendered under the dashboard on both the home page and /weather/[county]/[township],
 // so the full breakdown is a scroll away instead of a separate page.
-const { weekly, pollution, loading, heroWeekly } = useLocationWeather()
+const { weekly, pollution, loading, error, heroWeekly } = useLocationWeather()
 const { toDisplay, unitLabel } = useTemperatureUnit()
 
 // The chart plots raw numbers, so hand it temperatures already in the selected unit.
@@ -13,119 +13,45 @@ const weeklyChartRows = computed(() => weekly.value.map(r => ({
   min_temp: r.min_temp == null ? null : toDisplay(r.min_temp)
 })))
 
-// Taiwan EPA (環境部) AQI breakpoint table, 114年版 (effective 2025), one
-// linear-interpolation segment per {concentration range -> sub-index range}.
-// Source: https://airtw.moenv.gov.tw/cht/Information/Standard/AirQualityIndicatorNew.aspx
-interface AqiBreakpoint { cLow: number, cHigh: number, iLow: number, iHigh: number }
+const pm10Gauge = computed(() => pollutantGauge('pm10', pollution.value?.pm10))
+const pm25Gauge = computed(() => pollutantGauge('pm25', pollution.value?.pm2_5))
+const o3Gauge = computed(() => pollutantGauge('o3_8h', pollution.value?.o3_8hr))
+const coGauge = computed(() => pollutantGauge('co_8h', pollution.value?.co_8hr))
+const so2Gauge = computed(() => pollutantGauge('so2_1h', pollution.value?.so2))
+const no2Gauge = computed(() => pollutantGauge('no2_1h', pollution.value?.no2))
 
-const AQI_BREAKPOINTS: Record<string, AqiBreakpoint[]> = {
-  pm25: [ // µg/m³, 24hr
-    { cLow: 0, cHigh: 12.4, iLow: 0, iHigh: 50 },
-    { cLow: 12.5, cHigh: 30.4, iLow: 51, iHigh: 100 },
-    { cLow: 30.5, cHigh: 50.4, iLow: 101, iHigh: 150 },
-    { cLow: 50.5, cHigh: 125.4, iLow: 151, iHigh: 200 },
-    { cLow: 125.5, cHigh: 225.4, iLow: 201, iHigh: 300 },
-    { cLow: 225.5, cHigh: 325.4, iLow: 301, iHigh: 400 },
-    { cLow: 325.5, cHigh: 500.4, iLow: 401, iHigh: 500 }
-  ],
-  pm10: [ // µg/m³, 24hr
-    { cLow: 0, cHigh: 30, iLow: 0, iHigh: 50 },
-    { cLow: 31, cHigh: 75, iLow: 51, iHigh: 100 },
-    { cLow: 76, cHigh: 190, iLow: 101, iHigh: 150 },
-    { cLow: 191, cHigh: 354, iLow: 151, iHigh: 200 },
-    { cLow: 355, cHigh: 424, iLow: 201, iHigh: 300 },
-    { cLow: 425, cHigh: 504, iLow: 301, iHigh: 400 },
-    { cLow: 505, cHigh: 604, iLow: 401, iHigh: 500 }
-  ],
-  o3_8h: [ // ppb, 8hr
-    { cLow: 0, cHigh: 54, iLow: 0, iHigh: 50 },
-    { cLow: 55, cHigh: 70, iLow: 51, iHigh: 100 },
-    { cLow: 71, cHigh: 85, iLow: 101, iHigh: 150 },
-    { cLow: 86, cHigh: 105, iLow: 151, iHigh: 200 },
-    { cLow: 106, cHigh: 200, iLow: 201, iHigh: 300 }
-  ],
-  co_8h: [ // ppm, 8hr
-    { cLow: 0, cHigh: 4.4, iLow: 0, iHigh: 50 },
-    { cLow: 4.5, cHigh: 9.4, iLow: 51, iHigh: 100 },
-    { cLow: 9.5, cHigh: 12.4, iLow: 101, iHigh: 150 },
-    { cLow: 12.5, cHigh: 15.4, iLow: 151, iHigh: 200 },
-    { cLow: 15.5, cHigh: 30.4, iLow: 201, iHigh: 300 },
-    { cLow: 30.5, cHigh: 40.4, iLow: 301, iHigh: 400 },
-    { cLow: 40.5, cHigh: 50.4, iLow: 401, iHigh: 500 }
-  ],
-  so2_1h: [ // ppb, 1hr
-    { cLow: 0, cHigh: 8, iLow: 0, iHigh: 50 },
-    { cLow: 9, cHigh: 65, iLow: 51, iHigh: 100 },
-    { cLow: 66, cHigh: 160, iLow: 101, iHigh: 150 },
-    { cLow: 161, cHigh: 304, iLow: 151, iHigh: 200 },
-    { cLow: 305, cHigh: 604, iLow: 201, iHigh: 300 },
-    { cLow: 605, cHigh: 804, iLow: 301, iHigh: 400 },
-    { cLow: 805, cHigh: 1004, iLow: 401, iHigh: 500 }
-  ],
-  no2_1h: [ // ppb, 1hr
-    { cLow: 0, cHigh: 21, iLow: 0, iHigh: 50 },
-    { cLow: 22, cHigh: 100, iLow: 51, iHigh: 100 },
-    { cLow: 101, cHigh: 360, iLow: 101, iHigh: 150 },
-    { cLow: 361, cHigh: 649, iLow: 151, iHigh: 200 },
-    { cLow: 650, cHigh: 1249, iLow: 201, iHigh: 300 },
-    { cLow: 1250, cHigh: 1649, iLow: 301, iHigh: 400 },
-    { cLow: 1650, cHigh: 2049, iLow: 401, iHigh: 500 }
-  ]
-}
-
-const AQI_LEVELS = [
-  { max: 50, name: '良好', colorClass: 'bg-green-400' },
-  { max: 100, name: '普通', colorClass: 'bg-yellow-400' },
-  { max: 150, name: '對敏感族群不健康', colorClass: 'bg-orange-400' },
-  { max: 200, name: '對所有族群不健康', colorClass: 'bg-red-500' },
-  { max: 300, name: '非常不健康', colorClass: 'bg-purple-500' },
-  { max: Infinity, name: '危害', colorClass: 'bg-rose-900' }
-]
-
-function aqiLevel(index: number) {
-  return AQI_LEVELS.find(l => index <= l.max) ?? AQI_LEVELS[AQI_LEVELS.length - 1]
-}
-
-// Standard EPA-style linear interpolation within the matched breakpoint segment.
-function subIndex(table: AqiBreakpoint[], concentration: number): number | null {
-  if (!Number.isFinite(concentration) || concentration < 0) return null
-  const bp = table.find(b => concentration >= b.cLow && concentration <= b.cHigh)
-  if (bp) return Math.round(((bp.iHigh - bp.iLow) / (bp.cHigh - bp.cLow)) * (concentration - bp.cLow) + bp.iLow)
-  return concentration > table[table.length - 1].cHigh ? 500 : 0
-}
-
-function pollutantGauge(table: AqiBreakpoint[], raw: string | number | null | undefined) {
-  const value = raw == null ? NaN : Number(raw)
-  if (!Number.isFinite(value)) return undefined
-  const index = subIndex(table, value)
-  if (index == null) return undefined
-  const level = aqiLevel(index)
-  return { progress: Math.min(100, (index / 500) * 100), progressClass: level.colorClass, caption: level.name }
-}
-
-const pm10Gauge = computed(() => pollutantGauge(AQI_BREAKPOINTS.pm10, pollution.value?.pm10))
-const pm25Gauge = computed(() => pollutantGauge(AQI_BREAKPOINTS.pm25, pollution.value?.pm2_5))
-const o3Gauge = computed(() => pollutantGauge(AQI_BREAKPOINTS.o3_8h, pollution.value?.o3_8hr))
-const coGauge = computed(() => pollutantGauge(AQI_BREAKPOINTS.co_8h, pollution.value?.co_8hr))
-const so2Gauge = computed(() => pollutantGauge(AQI_BREAKPOINTS.so2_1h, pollution.value?.so2))
-const no2Gauge = computed(() => pollutantGauge(AQI_BREAKPOINTS.no2_1h, pollution.value?.no2))
+const weeklyDescOpen = ref(false)
+const pollutantDescOpen = ref(false)
 </script>
 
 <template>
-  <div v-if="!loading" class="flex flex-col gap-space-lg md:gap-10">
+  <div v-if="!loading && !error" class="flex flex-col gap-space-lg md:gap-10">
     <section class="flex flex-col gap-space-md">
       <div class="flex items-center gap-space-xs">
-        <h3 class="font-headline-sm text-headline-sm text-on-surface font-bold">一週詳細預報</h3>
+        <h3 class="text-headline-sm text-on-surface font-bold">一週詳細預報</h3>
         <span v-if="heroWeekly?.weather_description" class="relative group inline-flex">
-          <span class="material-symbols-outlined text-[18px] text-outline cursor-help">info</span>
-          <span class="absolute left-0 bottom-full mb-2 hidden group-hover:block w-64 p-3 rounded-lg bg-inverse-surface text-inverse-on-surface font-body-sm text-body-sm shadow-lg z-10">
+          <button
+            type="button"
+            class="inline-flex items-center justify-center text-outline hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-full"
+            aria-label="一週天氣預報綜合描述"
+            :aria-expanded="weeklyDescOpen"
+            @click="weeklyDescOpen = !weeklyDescOpen"
+            @blur="weeklyDescOpen = false"
+          >
+            <span class="material-symbols-outlined text-[18px]">info</span>
+          </button>
+          <span
+            role="tooltip"
+            class="absolute left-0 bottom-full mb-2 w-64 max-w-[calc(100vw-2rem)] p-3 rounded-lg bg-inverse-surface text-inverse-on-surface text-body-sm shadow-lg z-10"
+            :class="weeklyDescOpen ? 'block' : 'hidden group-hover:block group-focus-within:block'"
+          >
             {{ heroWeekly.weather_description }}
           </span>
         </span>
       </div>
       <ClientOnly>
         <div v-if="weekly.length" class="bg-surface-container-lowest rounded-2xl p-space-lg md:p-space-xl shadow-sm">
-          <WeeklyForecastChart :rows="weeklyChartRows" :unit="unitLabel" />
+          <LazyWeeklyForecastChart :rows="weeklyChartRows" :unit="unitLabel" />
         </div>
         <template #fallback>
           <div class="w-full h-96 animate-pulse bg-surface-container-lowest/60 rounded-2xl" />
@@ -202,10 +128,23 @@ const no2Gauge = computed(() => pollutantGauge(AQI_BREAKPOINTS.no2_1h, pollution
 
     <section class="flex flex-col gap-space-md">
       <div class="flex items-center gap-space-xs">
-        <h3 class="font-headline-sm text-headline-sm text-on-surface font-bold">空氣品質詳情</h3>
+        <h3 class="text-headline-sm text-on-surface font-bold">空氣品質詳情</h3>
         <span v-if="pollution?.pollutant" class="relative group inline-flex">
-          <span class="material-symbols-outlined text-[18px] text-outline cursor-help">info</span>
-          <span class="absolute left-0 bottom-full mb-2 hidden group-hover:block w-64 p-3 rounded-lg bg-inverse-surface text-inverse-on-surface font-body-sm text-body-sm shadow-lg z-10">
+          <button
+            type="button"
+            class="inline-flex items-center justify-center text-outline hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-full"
+            aria-label="主要污染物說明"
+            :aria-expanded="pollutantDescOpen"
+            @click="pollutantDescOpen = !pollutantDescOpen"
+            @blur="pollutantDescOpen = false"
+          >
+            <span class="material-symbols-outlined text-[18px]">info</span>
+          </button>
+          <span
+            role="tooltip"
+            class="absolute left-0 bottom-full mb-2 w-64 max-w-[calc(100vw-2rem)] p-3 rounded-lg bg-inverse-surface text-inverse-on-surface text-body-sm shadow-lg z-10"
+            :class="pollutantDescOpen ? 'block' : 'hidden group-hover:block group-focus-within:block'"
+          >
             主要污染物：{{ pollution.pollutant }}
           </span>
         </span>
