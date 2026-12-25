@@ -1,9 +1,8 @@
-export default defineEventHandler(async (event) => {
-  const siteId = getRouterParam(event, 'siteId')
+export default defineCachedEventHandler(async (event) => {
+  const siteId = parsePositiveInt(getRouterParam(event, 'siteId'), 'siteId')
 
   try {
     const db = useDb()
-
     const result = await db.query(
       `SELECT siteid, country, sitename, longitude, latitude
        FROM info.air_pollution_location
@@ -22,9 +21,14 @@ export default defineEventHandler(async (event) => {
   } catch (error) {
     if (error && typeof error === 'object' && 'statusCode' in error) throw error
 
+    console.error('[api/air/stations/:siteId] Failed to fetch station:', error)
     throw createError({
       statusCode: 500,
       statusMessage: 'Failed to fetch air pollution station'
     })
   }
+}, {
+  maxAge: 3600,
+  swr: true,
+  getKey: event => `air-station:${normalizeQueryString(getRouterParam(event, 'siteId')) ?? ''}`
 })
