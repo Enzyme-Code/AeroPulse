@@ -21,7 +21,7 @@ export default defineCachedEventHandler(async (event) => {
     const db = useDb()
     const result = await db.query(
       `SELECT DISTINCT county_name, township_name
-       FROM info.weather_location_info
+       FROM weather.locations
        ORDER BY county_name, township_name`
     )
 

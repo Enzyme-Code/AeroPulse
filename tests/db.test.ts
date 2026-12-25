@@ -30,3 +30,10 @@ test('buildPoolConfig honors URL sslmode when NUXT_POSTGRES_SSL=false and disabl
   const localClient = new Client(localCfg)
   assert.equal(localClient.ssl, false)
 })
+
+test('buildPoolConfig strips accidental quotes around Vercel env vars', () => {
+  const cfg = buildPoolConfig('"postgres://user:pass@db.example.com:5432/aeropulse"', '"true"', '"8"')
+  assert.equal(cfg.connectionString, 'postgres://user:pass@db.example.com:5432/aeropulse')
+  assert.deepEqual(cfg.ssl, { rejectUnauthorized: false })
+  assert.equal(cfg.max, 8)
+})

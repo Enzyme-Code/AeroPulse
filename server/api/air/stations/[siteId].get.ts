@@ -4,9 +4,9 @@ export default defineCachedEventHandler(async (event) => {
   try {
     const db = useDb()
     const result = await db.query(
-      `SELECT siteid, country, sitename, longitude, latitude
-       FROM info.air_pollution_location
-       WHERE siteid = $1`,
+      `SELECT site_id AS siteid, county AS country, sitename, longitude, latitude
+       FROM air.stations
+       WHERE site_id = $1`,
       [siteId]
     )
 
