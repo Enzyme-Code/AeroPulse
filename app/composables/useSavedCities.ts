@@ -1,12 +1,8 @@
-interface SavedCity {
-  geocode: string
-  county_name: string
-  township_name: string
-}
+import type { CityRef } from '#shared/types/weather'
 
 const STORAGE_KEY = 'aeropulse:saved-cities'
 
-const DEFAULT_SAVED_CITIES: SavedCity[] = [
+const DEFAULT_SAVED_CITIES: CityRef[] = [
   { geocode: '63000010', county_name: '臺北市', township_name: '松山區' },
   { geocode: '66000010', county_name: '臺中市', township_name: '中區' },
   { geocode: '64000010', county_name: '高雄市', township_name: '鹽埕區' },
@@ -16,34 +12,40 @@ const DEFAULT_SAVED_CITIES: SavedCity[] = [
 ]
 
 export function useSavedCities() {
-  const savedCities = useState<SavedCity[]>('savedCities', () => [])
+  const savedCities = useState<CityRef[]>('savedCities', () => [])
   const loaded = useState('savedCitiesLoaded', () => false)
 
   function load() {
-    if (loaded.value) return
+    if (!import.meta.client || loaded.value) return
     loaded.value = true
 
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) {
-      savedCities.value = DEFAULT_SAVED_CITIES
-      return
-    }
-
     try {
-      savedCities.value = JSON.parse(raw)
+      const raw = localStorage.getItem(STORAGE_KEY)
+      if (!raw) {
+        savedCities.value = DEFAULT_SAVED_CITIES
+        return
+      }
+      const parsed = JSON.parse(raw)
+      savedCities.value = Array.isArray(parsed) ? parsed : DEFAULT_SAVED_CITIES
     } catch {
       savedCities.value = DEFAULT_SAVED_CITIES
     }
   }
 
   function persist() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(savedCities.value))
+    if (!import.meta.client) return
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(savedCities.value))
+    } catch {
+      // Ignore storage errors (private browsing / quota exceeded).
+    }
   }
 
-  function addCity(city: SavedCity) {
-    if (savedCities.value.some(c => c.geocode === city.geocode)) return
+  function addCity(city: CityRef): boolean {
+    if (savedCities.value.some(c => c.geocode === city.geocode)) return false
     savedCities.value = [...savedCities.value, city]
     persist()
+    return true
   }
 
   function removeCity(geocode: string) {

@@ -1,33 +1,39 @@
-interface HourlyLike {
-  data_time: string
+export interface HourlyLike {
+  data_time: string | Date
   wx_text: string | null
   pop: string | null
   wind_direction: string | null
   wind_speed: string | null
 }
 
-export function closestByTime<T extends Record<string, unknown>>(rows: T[], key: string): T | null {
+function toMs(value: unknown): number {
+  if (value instanceof Date) return value.getTime()
+  if (typeof value === 'string' || typeof value === 'number') return new Date(value).getTime()
+  return Number.NaN
+}
+
+export function closestByTime<T extends object>(rows: T[], key: keyof T, nowMs = Date.now()): T | null {
   if (!rows.length) return null
-  const now = Date.now()
 
   return rows.reduce<{ row: T, diff: number } | null>((best, row) => {
-    const diff = Math.abs(new Date(row[key] as string).getTime() - now)
+    const ts = toMs(row[key])
+    if (!Number.isFinite(ts)) return best
+    const diff = Math.abs(ts - nowMs)
     return !best || diff < best.diff ? { row, diff } : best
   }, null)?.row ?? null
 }
 
 // Picks the block whose start/end actually cover "now"; falls back to the nearest one
 // (e.g. right after the last published block ends) so callers always get something.
-export function currentBlock<T extends { start_time: string, end_time: string }>(rows: T[]): T | null {
+export function currentBlock<T extends { start_time: string | Date, end_time: string | Date }>(rows: T[], nowMs = Date.now()): T | null {
   if (!rows.length) return null
-  const now = Date.now()
-  const active = rows.find(r => new Date(r.start_time).getTime() <= now && now < new Date(r.end_time).getTime())
-  return active ?? closestByTime(rows, 'start_time')
+  const active = rows.find(r => toMs(r.start_time) <= nowMs && nowMs < toMs(r.end_time))
+  return active ?? closestByTime(rows, 'start_time', nowMs)
 }
 
 // CWA only refreshes wx_text/pop/wind every 3 hours; carry the last known value forward for the hours in between.
 export function fillForwardHourly<T extends HourlyLike>(rows: T[]): T[] {
-  const sorted = [...rows].sort((a, b) => new Date(a.data_time).getTime() - new Date(b.data_time).getTime())
+  const sorted = [...rows].sort((a, b) => toMs(a.data_time) - toMs(b.data_time))
   let lastWxText: string | null = null
   let lastPop: string | null = null
   let lastWindDirection: string | null = null
@@ -50,7 +56,7 @@ export function fillForwardHourly<T extends HourlyLike>(rows: T[]): T[] {
   let nextWindSpeed: string | null = null
 
   for (let i = filled.length - 1; i >= 0; i--) {
-    const row = filled[i]
+    const row = filled[i]!
     nextWxText = row.wx_text ?? nextWxText
     nextPop = row.pop ?? nextPop
     nextWindDirection = row.wind_direction ?? nextWindDirection

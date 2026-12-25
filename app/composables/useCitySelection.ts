@@ -1,15 +1,27 @@
-interface City {
-  id: number
-  geocode: string
-  county_name: string
-  township_name: string
-  longitude: number
-  latitude: number
-}
+import type { City, CityRef } from '#shared/types/weather'
 
 const LAST_CITY_STORAGE_KEY = 'aeropulse:last-city'
 
+function readLastCityGeocode(): string | null {
+  if (!import.meta.client) return null
+  try {
+    return localStorage.getItem(LAST_CITY_STORAGE_KEY)
+  } catch {
+    return null
+  }
+}
+
+function writeLastCityGeocode(geocode: string) {
+  if (!import.meta.client) return
+  try {
+    localStorage.setItem(LAST_CITY_STORAGE_KEY, geocode)
+  } catch {
+    // Ignore storage errors (private browsing / quota exceeded).
+  }
+}
+
 export function useCitySelection() {
+  const nuxtApp = useNuxtApp() as ReturnType<typeof useNuxtApp> & { _citiesPromise?: Promise<City[]> }
   const cities = useState<City[]>('cities', () => [])
   // No hardcoded city default: until GPS or a remembered city resolves one, these
   // stay empty and callers show a "pick a location" state instead of a fake default.
@@ -20,17 +32,13 @@ export function useCitySelection() {
   const locatingByGps = useState('locatingByGps', () => false)
 
   // The footer's "you are here" indicator: the user's actual GPS position, kept separate
-  // from selectedCounty/selectedTownship (which track whichever city is being viewed in
-  // the dashboard, e.g. via the county/township dropdowns) so browsing elsewhere never
-  // changes what the footer reports.
+  // from selectedCounty/selectedTownship so browsing elsewhere never changes what the
+  // footer reports.
   const myLocation = useState<{ county_name: string, township_name: string } | null>('myLocation', () => null)
   const myLocationLoading = useState('myLocationLoading', () => false)
 
-  // Falls back to whichever city the user last viewed (remembered in localStorage),
-  // rather than a hardcoded city, since that's still the most relevant guess when
-  // GPS is unavailable. Returns whether a city was applied.
   function applyLastVisitedCity(): boolean {
-    const geocode = localStorage.getItem(LAST_CITY_STORAGE_KEY)
+    const geocode = readLastCityGeocode()
     const match = geocode ? cities.value.find(c => c.geocode === geocode) : undefined
     if (!match) return false
 
@@ -40,33 +48,44 @@ export function useCitySelection() {
     return true
   }
 
-  async function ensureCitiesLoaded() {
-    if (cities.value.length === 0) {
-      cities.value = await $fetch<City[]>('/api/cities')
+  // Deduplicates concurrent /api/cities calls (layout, picker, overview table, page)
+  // while keeping the in-flight promise scoped to the current NuxtApp instance (SSR-safe).
+  async function ensureCitiesLoaded(): Promise<City[]> {
+    if (cities.value.length > 0) return cities.value
+    if (!nuxtApp._citiesPromise) {
+      nuxtApp._citiesPromise = $fetch<City[]>('/api/cities')
+        .then((rows) => {
+          cities.value = rows
+          return rows
+        })
+        .finally(() => {
+          nuxtApp._citiesPromise = undefined
+        })
     }
+    return nuxtApp._citiesPromise
   }
 
   async function resolveByGps(): Promise<boolean> {
+    if (!import.meta.client) return false
     locatingByGps.value = true
-    const coords = await getCurrentCoords()
-    const nearest = coords ? findNearestCity(coords, cities.value) : null
-    locatingByGps.value = false
+    try {
+      const coords = await getCurrentCoords()
+      const nearest = coords ? findNearestCity(coords, cities.value) : null
 
-    if (nearest) {
-      selectedCounty.value = nearest.county_name
-      selectedTownship.value = nearest.township_name
-      selectedGeocode.value = nearest.geocode
-      localStorage.setItem(LAST_CITY_STORAGE_KEY, nearest.geocode)
+      if (nearest) {
+        selectedCounty.value = nearest.county_name
+        selectedTownship.value = nearest.township_name
+        selectedGeocode.value = nearest.geocode
+        myLocation.value = { county_name: nearest.county_name, township_name: nearest.township_name }
+        writeLastCityGeocode(nearest.geocode)
+      }
+
+      return nearest != null
+    } finally {
+      locatingByGps.value = false
     }
-
-    return nearest != null
   }
 
-  // Only call this when the user actually opens a location-specific view — geolocation
-  // should never fire just because the app loaded. Pass force to re-run GPS even if a
-  // location is already selected (the navbar's "use my location" button).
-  // Returns whether a location ended up resolved (GPS, remembered city, or already set) —
-  // callers should show a "pick a location" state rather than navigate when this is false.
   async function ensureLocationResolved(force = false): Promise<boolean> {
     await ensureCitiesLoaded()
 
@@ -80,27 +99,40 @@ export function useCitySelection() {
     return applyLastVisitedCity()
   }
 
-  function selectCity(city: Pick<City, 'geocode' | 'county_name' | 'township_name'>) {
+  function selectCity(city: CityRef, { persist = true } = {}) {
     selectedCounty.value = city.county_name
     selectedTownship.value = city.township_name
     selectedGeocode.value = city.geocode
-    localStorage.setItem(LAST_CITY_STORAGE_KEY, city.geocode)
+    if (persist) writeLastCityGeocode(city.geocode)
   }
 
-  // Best-effort, silent GPS lookup for the footer only — does not touch the viewed
-  // selection. Safe to call on every layout mount: it's a no-op once resolved (or once a
-  // lookup is already in flight), so it only ever prompts for permission once per session.
+  // Silently resolves the footer GPS label ONLY when the visitor has already granted
+  // geolocation permission — never triggers an unsolicited browser permission prompt
+  // on page load.
   async function resolveMyLocation() {
-    if (myLocation.value || myLocationLoading.value) return
+    if (!import.meta.client || myLocation.value || myLocationLoading.value) return
+    if (!navigator.geolocation || !navigator.permissions) return
+
+    try {
+      const status = await navigator.permissions.query({ name: 'geolocation' })
+      if (status.state !== 'granted') return
+    } catch {
+      return
+    }
 
     myLocationLoading.value = true
-    await ensureCitiesLoaded()
-    const coords = await getCurrentCoords()
-    const nearest = coords ? findNearestCity(coords, cities.value) : null
-    if (nearest) {
-      myLocation.value = { county_name: nearest.county_name, township_name: nearest.township_name }
+    try {
+      await ensureCitiesLoaded()
+      const coords = await getCurrentCoords()
+      const nearest = coords ? findNearestCity(coords, cities.value) : null
+      if (nearest) {
+        myLocation.value = { county_name: nearest.county_name, township_name: nearest.township_name }
+      }
+    } catch {
+      // Footer location is best-effort; ignore transient errors.
+    } finally {
+      myLocationLoading.value = false
     }
-    myLocationLoading.value = false
   }
 
   return {

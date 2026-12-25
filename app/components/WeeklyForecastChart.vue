@@ -37,11 +37,9 @@ function toNumber(value: string | null): number | null {
 }
 
 function formatBlockLabel(iso: string): string {
-  const date = new Date(iso)
-  const md = `${date.getMonth() + 1}/${date.getDate()}`
-  const weekday = date.toLocaleDateString('zh-TW', { weekday: 'short' })
-  const isDaytime = date.getHours() >= 6 && date.getHours() < 18
-  return `${md} ${weekday}\n${isDaytime ? '白天' : '晚上'}`
+  const { month, day } = getTaipeiDateParts(iso)
+  const weekday = formatTaipeiWeekday(iso)
+  return `${month}/${day} ${weekday}\n${isTaipeiDaytime(iso) ? '白天' : '晚上'}`
 }
 
 const categories = computed(() => props.rows.map(r => formatBlockLabel(r.start_time)))
@@ -61,14 +59,11 @@ function tooltipFormatter(params: unknown): string {
   const row = props.rows[index]
   if (!row) return ''
 
-  const label = categories.value[index].replace('\n', ' ')
+  const label = (categories.value[index] ?? '').replace('\n', ' ')
   const max = toNumber(row.max_temp)
   const avg = toNumber(row.avg_temp)
   const min = toNumber(row.min_temp)
 
-  // Icon mirrors the actual chart marks: the 平均溫度 line's points are a
-  // hollow ring (white fill, colored border — see itemStyle below), the
-  // 溫度範圍 band is a solid translucent swatch, like its legend square.
   const row_ = (icon: string, name: string, value: number | null) => `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:20px;margin-top:4px;">
       <span style="display:flex;align-items:center;gap:6px;color:#3f4850;font-size:12px;">
@@ -77,7 +72,7 @@ function tooltipFormatter(params: unknown): string {
       <strong style="color:#131b2e;font-size:13px;">${value == null ? '--' : `${value}${props.unit}`}</strong>
     </div>`
 
-  const squareIcon = `<span style="width:8px;height:8px;border-radius:2px;background:rgba(0,97,148,0.3);"></span>`
+  const squareIcon = '<span style="width:8px;height:8px;border-radius:2px;background:rgba(0,97,148,0.3);"></span>'
   const ringIcon = `<span style="width:8px;height:8px;border-radius:50%;background:#fff;border:2px solid ${COLOR_AVG};box-sizing:border-box;"></span>`
   return `
     <div style="font-size:12px;color:#3f4850;">${label}</div>
@@ -116,24 +111,17 @@ const option = computed<EChartsOption>(() => ({
       color: '#3f4850',
       fontSize: 11,
       lineHeight: 16,
-      // Label only the daytime block of each day — one short date per day,
-      // always in the same position, instead of letting auto-thinning pick an
-      // arbitrary (and sometimes always-nighttime) alternating set on narrow
-      // screens. The weekday/白天/晚上 detail still lives in the tooltip.
       interval: 0,
       formatter: (_value: string, index: number) => {
         const row = props.rows[index]
-        if (!row) return ''
-        const date = new Date(row.start_time)
-        const isDaytime = date.getHours() >= 6 && date.getHours() < 18
-        return isDaytime ? `${date.getMonth() + 1}/${date.getDate()}` : ''
+        if (!row || !isTaipeiDaytime(row.start_time)) return ''
+        const { month, day } = getTaipeiDateParts(row.start_time)
+        return `${month}/${day}`
       }
     }
   },
   yAxis: {
     type: 'value',
-    // Pad 2° past the week's actual high/low on each side — pure headroom for
-    // a gentler-looking curve, not a change to the underlying values.
     min: (value: { min: number }) => Math.floor(value.min - 2),
     max: (value: { max: number }) => Math.ceil(value.max + 2),
     splitNumber: 6,
