@@ -28,7 +28,7 @@ export default defineCachedEventHandler(async (event): Promise<SavedCitySummary[
     const [citiesResult, hourlyResult, stations, pollutionRows] = await Promise.all([
       db.query<City>(
         `SELECT id, geocode, county_name, township_name, longitude, latitude
-         FROM info.weather_location_info
+         FROM weather.locations
          WHERE geocode = ANY($1::text[])`,
         [geocodes]
       ),
@@ -47,7 +47,7 @@ export default defineCachedEventHandler(async (event): Promise<SavedCitySummary[
            MAX(f.element_value) FILTER (WHERE f.element_name = '風速') AS wind_speed,
            NULL::text AS weather_description
          FROM weather.forecast_three_days f
-         JOIN info.weather_location_info l ON l.id = f.location_info_id
+         JOIN weather.locations l ON l.id = f.location_id
          WHERE l.geocode = ANY($1::text[])
            AND f.element_name = ANY(ARRAY['天氣現象', '3小時降雨機率', '溫度', '相對濕度', '風向', '風速'])
          GROUP BY l.geocode, f.data_time

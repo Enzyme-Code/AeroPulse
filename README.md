@@ -21,7 +21,7 @@ AeroPulse is a Nuxt 4 dashboard for Taiwan weather and air-quality data. It surf
 ## Prerequisites
 
 - Node.js
-- A PostgreSQL database populated with the expected `weather.*`, `air.*`, `info.*`, and `ticker.*` schemas
+- A PostgreSQL database populated with the expected `weather.*` and `air.*` schemas
 
 ## Setup
 

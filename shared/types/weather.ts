@@ -80,21 +80,21 @@ export interface Pollution {
   aqi: number | null
   status: string | null
   pollutant: string | null
-  so2: string | null
-  co: string | null
-  o3: string | null
-  o3_8hr: string | null
+  so2: number | string | null
+  co: number | string | null
+  o3: number | string | null
+  o3_8hr: number | string | null
   pm10: number | null
-  pm2_5: string | null
-  no2: string | null
-  nox: string | null
-  no: string | null
-  co_8hr: string | null
-  wind_speed: string | null
-  wind_direc: string | null
-  pm2_5_avg: string | null
-  pm10_avg: string | null
-  so2_avg: string | null
+  pm2_5: number | string | null
+  no2: number | string | null
+  nox: number | string | null
+  no: number | string | null
+  co_8hr: number | string | null
+  wind_speed: number | string | null
+  wind_direc: number | string | null
+  pm2_5_avg: number | string | null
+  pm10_avg: number | string | null
+  so2_avg: number | string | null
 }
 
 export interface LocationWeatherBundle {

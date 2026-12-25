@@ -3,17 +3,18 @@ import type { PoolConfig } from 'pg'
 
 let pool: Pool | undefined
 
-// Postgres OID 1114 = "timestamp without time zone". All of our data (CWA/EPA
-// open data) stores these as Asia/Taipei wall-clock time with no offset, but
-// node-postgres's default parser uses the Node process's own local timezone
-// to interpret them — on any host not already running in Asia/Taipei (e.g.
-// UTC, the default on most servers), that silently shifts every timestamp by
-// 8 hours. Parse the raw string ourselves, anchored explicitly to +08:00.
+// Postgres OID 1114 = "timestamp without time zone". The dedicated weather/air
+// schema uses TIMESTAMPTZ (OID 1184, parsed natively by node-postgres), while
+// keeping this parser ensures any legacy naive timestamps remain anchored to +08:00.
 types.setTypeParser(1114, (value: string) => new Date(`${value.replace(' ', 'T')}+08:00`))
 
+function stripQuotes(value: string): string {
+  return value.trim().replace(/^['"]|['"]$/g, '').trim()
+}
+
 export function buildPoolConfig(rawUrl: string, sslFlag: string, poolMax: string): PoolConfig {
-  let connectionString = rawUrl.trim()
-  const forceInsecureSsl = sslFlag.trim().toLowerCase() === 'true'
+  let connectionString = stripQuotes(rawUrl)
+  const forceInsecureSsl = stripQuotes(sslFlag).toLowerCase() === 'true'
   let hasSslModeParam = false
 
   if (connectionString) {
@@ -35,7 +36,7 @@ export function buildPoolConfig(rawUrl: string, sslFlag: string, poolMax: string
 
   const config: PoolConfig = {
     connectionString,
-    max: Number(poolMax) || 10,
+    max: Number(stripQuotes(poolMax)) || 10,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
     // Client-side query timeout instead of startup `statement_timeout`, which is
