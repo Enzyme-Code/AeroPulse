@@ -1,36 +1,5 @@
 <script setup lang="ts">
-interface HourlyRow {
-  data_time: string
-  wx_text: string | null
-  pop: string | null
-  temp: string | null
-  humidity: string | null
-  wind_direction: string | null
-  wind_speed: string | null
-}
-
-interface Station {
-  siteid: number
-  sitename: string
-  country: string
-  longitude: number
-  latitude: number
-}
-
-interface PollutionRow {
-  siteid: number
-  sitename: string
-  aqi: number | null
-  status: string | null
-}
-
-interface CityCardData {
-  geocode: string
-  county_name: string
-  township_name: string
-  hour: HourlyRow | null
-  pollution: PollutionRow | null
-}
+import type { City, SavedCitySummary } from '#shared/types/weather'
 
 usePageSeo({
   title: '已儲存城市 | AeroPulse',
@@ -45,48 +14,51 @@ const { cities, ensureCitiesLoaded } = useCitySelection()
 const router = useRouter()
 const { formatTemp } = useTemperatureUnit()
 
-const cardData = ref<CityCardData[]>([])
+const summaryByGeocode = ref<Record<string, SavedCitySummary>>({})
 const loading = ref(true)
+const error = ref<string | null>(null)
 
-async function loadCard(city: { geocode: string, county_name: string, township_name: string }): Promise<CityCardData> {
-  const [hourlyRows, stations] = await Promise.all([
-    $fetch<HourlyRow[]>('/api/weather/forecast-three-days', { query: { geocode: city.geocode } }),
-    $fetch<Station[]>('/api/air/stations', { query: { country: city.county_name } })
-  ])
+const cardData = computed<SavedCitySummary[]>(() =>
+  savedCities.value.map(city => summaryByGeocode.value[city.geocode] ?? {
+    geocode: city.geocode,
+    county_name: city.county_name,
+    township_name: city.township_name,
+    hour: null,
+    pollution: null
+  })
+)
 
-  const hour = closestByTime(fillForwardHourly(hourlyRows), 'data_time')
-
-  // Stations are only filtered down to the city's county, so still pick whichever one is
-  // actually nearest to this township rather than always the alphabetically-first result.
-  const cityInfo = cities.value.find(c => c.geocode === city.geocode)
-  const nearestStation = cityInfo
-    ? findNearestCity({ lat: cityInfo.latitude, lng: cityInfo.longitude }, stations)
-    : (stations[0] ?? null)
-
-  let pollution: PollutionRow | null = null
-  if (nearestStation) {
-    const rows = await $fetch<PollutionRow[]>('/api/air/pollution', { query: { siteId: nearestStation.siteid } })
-    pollution = rows[0] ?? null
+async function fetchSummaries(geocodes: string[]) {
+  if (!geocodes.length) return
+  const rows = await $fetch<SavedCitySummary[]>('/api/weather/saved-summary', {
+    query: { geocodes: geocodes.join(',') }
+  })
+  const next = { ...summaryByGeocode.value }
+  for (const row of rows) {
+    next[row.geocode] = row
   }
-
-  return { ...city, hour, pollution }
+  summaryByGeocode.value = next
 }
 
 async function loadAll() {
   loading.value = true
-  cardData.value = await Promise.all(savedCities.value.map(loadCard))
-  loading.value = false
+  error.value = null
+  try {
+    await ensureCitiesLoaded()
+    await fetchSummaries(savedCities.value.map(c => c.geocode))
+  } catch {
+    error.value = '無法載入已儲存城市的天氣資料，請稍後再試。'
+  } finally {
+    loading.value = false
+  }
 }
 
 onMounted(async () => {
   load()
-  await ensureCitiesLoaded()
   await loadAll()
 })
 
-watch(savedCities, loadAll)
-
-function goToCity(city: CityCardData) {
+function goToCity(city: SavedCitySummary) {
   router.push(`/weather/${encodeURIComponent(city.county_name)}/${encodeURIComponent(city.township_name)}`)
 }
 
@@ -100,9 +72,23 @@ const addResults = computed(() => {
     .slice(0, 8)
 })
 
-function handleAddCity(city: (typeof cities.value)[number]) {
-  addCity({ geocode: city.geocode, county_name: city.county_name, township_name: city.township_name })
+async function handleAddCity(city: City) {
+  const added = addCity({ geocode: city.geocode, county_name: city.county_name, township_name: city.township_name })
   addQuery.value = ''
+  if (!added || summaryByGeocode.value[city.geocode]) return
+
+  // Fetch only the newly added city instead of refetching every saved card.
+  try {
+    await fetchSummaries([city.geocode])
+  } catch {
+    // Card remains visible with placeholder values; user can retry or click into it.
+  }
+}
+
+function handleRemoveCity(geocode: string) {
+  removeCity(geocode)
+  const { [geocode]: _, ...rest } = summaryByGeocode.value
+  summaryByGeocode.value = rest
 }
 </script>
 
@@ -110,8 +96,8 @@ function handleAddCity(city: (typeof cities.value)[number]) {
   <div>
     <div class="mb-8 flex flex-col md:flex-row md:items-end md:justify-between gap-4">
       <div>
-        <h2 class="font-headline-lg text-headline-lg-mobile md:text-headline-lg text-on-surface mb-2">城市總覽</h2>
-        <p class="font-body-md text-body-md text-on-surface-variant">掌握您關注城市的即時大氣狀況。</p>
+        <h2 class="text-headline-lg-mobile md:text-headline-lg text-on-surface mb-2">城市總覽</h2>
+        <p class="text-body-md text-on-surface-variant">掌握您關注城市的即時大氣狀況。</p>
       </div>
 
       <div class="relative w-full md:w-72">
@@ -120,7 +106,8 @@ function handleAddCity(city: (typeof cities.value)[number]) {
           v-model="addQuery"
           type="text"
           placeholder="新增城市..."
-          class="w-full pl-10 pr-4 py-2 rounded-full glass-card border-none focus:ring-2 focus:ring-primary-fixed-dim bg-white/40 text-on-surface font-body-md text-body-md placeholder-on-surface-variant/50"
+          aria-label="搜尋並新增城市"
+          class="w-full pl-10 pr-4 py-2 rounded-full glass-card border-none focus:ring-2 focus:ring-primary-fixed-dim bg-white/40 text-on-surface text-body-md placeholder-on-surface-variant/50"
         >
         <ul
           v-if="addResults.length"
@@ -138,7 +125,10 @@ function handleAddCity(city: (typeof cities.value)[number]) {
       </div>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+    <LoadingState v-if="loading" message="正在載入已儲存城市..." />
+    <ErrorState v-else-if="error" :message="error" @retry="loadAll" />
+
+    <div v-else class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
       <div
         v-for="card in cardData"
         :key="card.geocode"
@@ -146,20 +136,22 @@ function handleAddCity(city: (typeof cities.value)[number]) {
         @click="goToCity(card)"
       >
         <button
-          class="absolute top-3 right-3 text-on-surface-variant/50 hover:text-error transition-colors opacity-0 group-hover:opacity-100"
-          @click.stop="removeCity(card.geocode)"
+          type="button"
+          :aria-label="`移除 ${card.county_name} ${card.township_name}`"
+          class="absolute top-3 right-3 text-on-surface-variant/60 hover:text-error transition-opacity opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"
+          @click.stop="handleRemoveCity(card.geocode)"
         >
           <span class="material-symbols-outlined text-lg">close</span>
         </button>
 
-        <div class="flex justify-between items-start mb-4">
+        <div class="flex justify-between items-start mb-4 pr-6">
           <div>
-            <h3 class="font-headline-md text-headline-md text-on-surface group-hover:text-primary transition-colors">
+            <h3 class="text-headline-md text-on-surface group-hover:text-primary transition-colors">
               {{ card.county_name }} {{ card.township_name }}
             </h3>
-            <p class="font-body-md text-body-md text-on-surface-variant">台灣</p>
+            <p class="text-body-md text-on-surface-variant">台灣</p>
           </div>
-          <span class="bg-surface-container text-on-surface-variant font-label-sm text-label-sm px-2 py-1 rounded-full flex items-center gap-1">
+          <span class="bg-surface-container text-on-surface-variant text-label-sm px-2 py-1 rounded-full flex items-center gap-1 shrink-0">
             <span class="w-2 h-2 rounded-full" :style="{ backgroundColor: aqiColor(card.pollution?.aqi) }" />
             AQI: {{ card.pollution?.aqi ?? '--' }}
           </span>
@@ -168,24 +160,24 @@ function handleAddCity(city: (typeof cities.value)[number]) {
         <div class="flex items-center justify-between mt-auto">
           <div class="flex items-center gap-4">
             <span class="material-symbols-outlined text-5xl text-primary" style="font-variation-settings: 'wght' 200">
-              {{ weatherIcon(card.hour?.wx_text ?? null, card.hour ? new Date(card.hour.data_time) : new Date()) }}
+              {{ weatherIcon(card.hour?.wx_text ?? null, card.hour ? card.hour.data_time : Date.now()) }}
             </span>
             <div>
-              <div class="font-display-temp text-4xl text-on-surface leading-none">{{ formatTemp(card.hour?.temp) }}</div>
+              <div class="text-4xl font-bold tracking-tight text-on-surface leading-none">{{ formatTemp(card.hour?.temp) }}</div>
             </div>
           </div>
           <div class="text-right">
-            <div class="font-label-sm text-label-sm text-on-surface-variant bg-surface-container px-3 py-1 rounded-full inline-block mb-1">
+            <div class="text-label-sm text-on-surface-variant bg-surface-container px-3 py-1 rounded-full inline-block mb-1">
               濕度: {{ card.hour?.humidity ?? '--' }}%
             </div>
-            <div class="font-label-sm text-label-sm text-on-surface-variant bg-surface-container px-3 py-1 rounded-full inline-block">
+            <div class="text-label-sm text-on-surface-variant bg-surface-container px-3 py-1 rounded-full inline-block">
               風速: {{ card.hour?.wind_speed ?? '--' }} 級
             </div>
           </div>
         </div>
       </div>
 
-      <div v-if="!loading && cardData.length === 0" class="col-span-full text-center text-on-surface-variant py-12">
+      <div v-if="cardData.length === 0" class="col-span-full text-center text-on-surface-variant py-12">
         還沒有已儲存的城市，用上方欄位新增一個吧。
       </div>
     </div>

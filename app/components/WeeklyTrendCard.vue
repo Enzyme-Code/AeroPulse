@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { WeeklyRow } from '~/composables/useLocationWeather'
+import type { WeeklyRow } from '#shared/types/weather'
 
 const props = defineProps<{ rows: WeeklyRow[] }>()
 

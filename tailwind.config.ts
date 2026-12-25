@@ -78,21 +78,7 @@ export default {
         'space-xl': '2rem'
       },
       fontFamily: {
-        'body-lg': fontStack,
-        'body-md': fontStack,
-        'body-sm': fontStack,
-        'title-md': fontStack,
-        'title-sm': fontStack,
-        'headline-sm': fontStack,
-        'headline-md': fontStack,
-        'headline-lg': fontStack,
-        'headline-lg-mobile': fontStack,
-        'display-hero': fontStack,
-        'display-hero-mobile': fontStack,
-        'display-temp': fontStack,
-        'metric-val': fontStack,
-        'label-md': fontStack,
-        'label-sm': fontStack
+        sans: fontStack
       },
       fontSize: {
         'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],

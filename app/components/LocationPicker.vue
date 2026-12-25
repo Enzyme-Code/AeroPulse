@@ -1,9 +1,5 @@
 <script setup lang="ts">
-interface CityRef {
-  geocode: string
-  county_name: string
-  township_name: string
-}
+import type { CityRef } from '#shared/types/weather'
 
 // Header location button + dropdown (county/township, GPS). On the home page a pick
 // switches the dashboard in place; anywhere else it opens that city's /weather/... page.
@@ -100,11 +96,11 @@ onUnmounted(() => {
     >
       <span class="material-symbols-outlined text-[18px] text-primary" :class="{ 'animate-pulse': locatingByGps }">location_on</span>
       <ClientOnly>
-        <span class="font-title-sm text-title-sm whitespace-nowrap max-w-[7.5rem] sm:max-w-none truncate">
+        <span class="text-title-sm whitespace-nowrap max-w-[7.5rem] sm:max-w-none truncate">
           {{ selectedCounty && selectedTownship ? `${selectedCounty} ${selectedTownship}` : '選擇地點' }}
         </span>
         <template #fallback>
-          <span class="font-title-sm text-title-sm whitespace-nowrap">選擇地點</span>
+          <span class="text-title-sm whitespace-nowrap">選擇地點</span>
         </template>
       </ClientOnly>
       <span class="material-symbols-outlined text-[16px] transition-transform" :class="{ 'rotate-180': open }">expand_more</span>
@@ -118,10 +114,10 @@ onUnmounted(() => {
     >
       <div class="flex flex-col gap-space-sm">
         <label class="flex flex-col gap-1">
-          <span class="font-label-md text-label-md text-outline">縣市</span>
+          <span class="text-label-md text-outline">縣市</span>
           <select
             v-model="draftCounty"
-            class="w-full bg-surface-container-low rounded-xl px-space-md py-2 font-title-sm text-title-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-fixed-dim cursor-pointer"
+            class="w-full bg-surface-container-low rounded-xl px-space-md py-2 text-title-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-fixed-dim cursor-pointer"
             @change="onCountyChange"
           >
             <option v-if="!draftCounty" value="" disabled>選擇縣市</option>
@@ -129,10 +125,10 @@ onUnmounted(() => {
           </select>
         </label>
         <label class="flex flex-col gap-1">
-          <span class="font-label-md text-label-md text-outline">行政區</span>
+          <span class="text-label-md text-outline">行政區</span>
           <select
             v-model="draftTownship"
-            class="w-full bg-surface-container-low rounded-xl px-space-md py-2 font-title-sm text-title-sm text-on-surface focus:outline-none focus:ring-2 cursor-pointer disabled:opacity-50"
+            class="w-full bg-surface-container-low rounded-xl px-space-md py-2 text-title-sm text-on-surface focus:outline-none focus:ring-2 cursor-pointer disabled:opacity-50"
             :class="draftCounty && !draftTownship ? 'ring-2 ring-primary-fixed-dim' : 'focus:ring-primary-fixed-dim'"
             :disabled="!draftCounty"
             @change="commitDraftSelection"
@@ -150,11 +146,11 @@ onUnmounted(() => {
           @click="locateMe"
         >
           <span class="material-symbols-outlined text-[16px]" :class="{ 'animate-pulse': locatingByGps }">my_location</span>
-          <span class="font-label-md text-label-md">目前定位</span>
+          <span class="text-label-md">目前定位</span>
         </button>
       </div>
 
-      <p v-if="locationError" class="font-body-sm text-body-sm text-error">無法定位，請手動選擇地區</p>
+      <p v-if="locationError" class="text-body-sm text-error">無法定位，請手動選擇地區</p>
     </div>
   </div>
 </template>
