@@ -73,8 +73,10 @@ npm run preview
 | `GET /api/cities` | 取得天氣地點列表（可用 `county` 篩選） |
 | `GET /api/cities/[geocode]` | 依 geocode 查詢單一城市/鄉鎮 |
 | `GET /api/weather/36hour` | 36 小時預報區塊（可用 `county` 篩選） |
-| `GET /api/weather/forecast-three-days` | 依 `geocode` 取得 3 日逐時預報 |
-| `GET /api/weather/forecast-one-week` | 依 `geocode` 取得 1 週預報 |
+| `GET /api/weather/forecast-three-days` | 依 `geocode` 取得 3 日逐時預報（必填 `geocode`） |
+| `GET /api/weather/forecast-one-week` | 依 `geocode` 取得 1 週預報（必填 `geocode`） |
+| `GET /api/weather/location` | 單一請求整合 36 小時、3 日、1 週預報與最近測站空品（必填 `geocode`） |
+| `GET /api/weather/saved-summary` | 批次取得多個已儲存城市的即時天氣與 AQI 摘要（`geocodes` 逗號分隔，最多 30 筆） |
 | `GET /api/air/stations` | 取得空氣品質測站列表（可用 `country` 篩選） |
 | `GET /api/air/stations/[siteId]` | 查詢單一測站 |
 | `GET /api/air/pollution` | 取得最新污染/AQI 觀測值（可用 `siteId` 篩選） |

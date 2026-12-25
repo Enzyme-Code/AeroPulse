@@ -73,8 +73,10 @@ All endpoints live under `server/api/` and read from PostgreSQL:
 | `GET /api/cities` | List weather locations (optional `county` filter) |
 | `GET /api/cities/[geocode]` | Look up a single city/township by geocode |
 | `GET /api/weather/36hour` | 36-hour forecast blocks (optional `county` filter) |
-| `GET /api/weather/forecast-three-days` | 3-day hourly forecast by `geocode` |
-| `GET /api/weather/forecast-one-week` | 1-week forecast by `geocode` |
+| `GET /api/weather/forecast-three-days` | 3-day hourly forecast (`geocode` required) |
+| `GET /api/weather/forecast-one-week` | 1-week forecast (`geocode` required) |
+| `GET /api/weather/location` | Aggregated 36h, 3-day, 1-week forecast and nearest station AQI (`geocode` required) |
+| `GET /api/weather/saved-summary` | Batch current-hour weather and AQI summary for saved cities (`geocodes` comma-separated, max 30) |
 | `GET /api/air/stations` | List air-quality monitoring stations (optional `country` filter) |
 | `GET /api/air/stations/[siteId]` | Look up a single monitoring station |
 | `GET /api/air/pollution` | Latest pollution/AQI readings (optional `siteId` filter) |
